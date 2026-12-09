@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="uz"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>panssshop</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f5f3ee;--card:#fff;--ink:#222;--mute:#76736c;--acc:#c2410c;--line:#e6e2d9}
+@media(prefers-color-scheme:dark){:root{--bg:#171512;--card:#221f1b;--ink:#f3efe8;--mute:#a39e94;--acc:#fb923c;--line:#332f29}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding-bottom:84px}
+h1{margin:0;padding:18px 16px 4px;font-size:26px}
+input{font:inherit;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.s{padding:8px 16px}.chips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 4px}
+.chip{flex:none;padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.c img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--line)}
+.i{padding:10px}.n{font-weight:600;font-size:15px}.p{color:var(--mute);font-size:14px;margin:2px 0 8px}
+button{font:inherit;border:0;cursor:pointer}
+.b{width:100%;padding:9px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600}
+.st{display:flex;align-items:center;justify-content:space-between}
+.st button{width:38px;height:38px;border-radius:10px;background:var(--line);color:var(--ink);font-size:20px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
+.go{width:100%;padding:14px;border-radius:12px;background:var(--acc);color:#fff;font-weight:700}
+.go:disabled{opacity:.4}
+#f{display:none;padding:12px 16px;gap:10px;flex-direction:column}
+.em{padding:40px 16px;text-align:center;color:var(--mute)}
+</style></head><body>
+<h1>panssshop</h1>
+<div class="s"><input id="q" placeholder="Qidirish..."></div>
+<div class="chips" id="chips"></div>
+<div class="grid" id="g"></div>
+<div id="f"><b>Buyurtma ma'lumotlari</b>
+<input id="nm" placeholder="Ismingiz"><input id="ph" type="tel" placeholder="Telefon: +998..."><input id="ad" placeholder="Manzil (shahar, ko'cha, uy)">
+<button class="chip" id="back">← Orqaga</button></div>
+<div class="bar"><button class="go" id="go" disabled>Savat bo'sh</button></div>
+<script>
+const tg=Telegram.WebApp;tg.ready();tg.expand();
+let P=[],cat="",cart={},step=0;const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString("ru-RU")+" so'm";
+fetch("/api/products").then(r=>r.json()).then(d=>{P=d;draw()}).catch(()=>{$("g").innerHTML='<p class="em">Yuklanmadi. Qayta oching.</p>'});
+function draw(){
+  const cats=[...new Set(P.map(p=>p.cat))];
+  $("chips").innerHTML="";
+  ["",...cats].forEach(c=>{const b=document.createElement("button");b.className="chip"+(c===cat?" on":"");b.textContent=c||"Hammasi";b.onclick=()=>{cat=c;draw()};$("chips").appendChild(b)});
+  const k=$("q").value.toLowerCase(),L=P.filter(p=>(!cat||p.cat===cat)&&p.name.toLowerCase().includes(k));
+  const g=$("g");g.innerHTML=L.length?"":'<p class="em">Tovar topilmadi</p>';
+  L.forEach(p=>{const n=cart[p.id]||0,e=document.createElement("div");e.className="c";
+    e.innerHTML='<img alt="" loading="lazy" src="/photo/'+p.id+'"><div class="i"><div class="n"></div><div class="p">'+fmt(p.price)+'</div><div class="a"></div></div>';
+    e.querySelector(".n").textContent=p.name;const a=e.querySelector(".a");
+    if(!n){const b=document.createElement("button");b.className="b";b.textContent="Savatga";b.onclick=()=>{cart[p.id]=1;draw()};a.appendChild(b)}
+    else{a.innerHTML='<div class="st"><button>−</button><b>'+n+'</b><button>+</button></div>';const[m,l]=a.querySelectorAll("button");
+      m.onclick=()=>{if(!--cart[p.id])delete cart[p.id];draw()};l.onclick=()=>{cart[p.id]++;draw()}}
+    g.appendChild(e)});
+  const t=P.reduce((s,p)=>s+p.price*(cart[p.id]||0),0);
+  $("go").disabled=!t;$("go").textContent=step?"Buyurtma berish · "+fmt(t):t?"Davom etish · "+fmt(t):"Savat bo'sh";
+}
+$("q").oninput=draw;
+$("back").onclick=()=>{step=0;$("f").style.display="none";$("g").style.display="";$("chips").style.display="";draw()};
+$("go").onclick=async()=>{
+  if(!step){step=1;$("f").style.display="flex";$("g").style.display="none";$("chips").style.display="none";return draw()}
+  if(!$("nm").value||!$("ph").value||!$("ad").value)return tg.showAlert("Ism, telefon va manzilni to'ldiring");
+  $("go").disabled=true;
+  const items=Object.entries(cart).map(([id,qty])=>({id,qty}));
+  try{const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({initData:tg.initData,items,name:$("nm").value,phone:$("ph").value,address:$("ad").value})});
+    if(!r.ok)throw 0;tg.showAlert("Buyurtma qabul qilindi! To'lov ma'lumoti botga yuborildi.",()=>tg.close())}
+  catch(e){tg.showAlert("Xatolik. Qayta urinib ko'ring.");$("go").disabled=false}
+};
+</script></body></html>
